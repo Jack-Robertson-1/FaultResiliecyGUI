@@ -23,6 +23,8 @@ from models import models
 from decode import load_image_tensor, decode_output
 import colorsys
 from PyQt6.QtWidgets import QProgressBar
+from torchvision.ops import batched_nms
+import time
 
 import random
 from faults import flip_bits, stuck_bit, flip_bits_count, stuck_bit_count
@@ -241,19 +243,19 @@ class MainWindow(QMainWindow):
         glow.setOffset(-3, 0)   # shifted LEFT - glow sits right on/outside the left border
         sidebar.setGraphicsEffect(glow)
 
-        # Latency bar
-        self.latency_label = QLabel("Latency")
-        self.latency_label.setFont(QFont("HP Simplified Jpan", 14))
-        self.latency_label.setStyleSheet("color: #9CA3AF; background: transparent; border: none;")
-        self.latency_label.setParent(sidebar)
-        self.latency_label.adjustSize()
+        # latency bar - no resilience
+        self.latency_no_res_label = QLabel("Latency (No Resilience)")
+        self.latency_no_res_label.setFont(QFont("HP Simplified Jpan", 14))
+        self.latency_no_res_label.setStyleSheet("color: #9CA3AF; background: transparent; border: none;")
+        self.latency_no_res_label.setParent(sidebar)
+        self.latency_no_res_label.adjustSize()
 
-        self.latency_bar = QProgressBar(sidebar)
-        self.latency_bar.setRange(0, 1000)
-        self.latency_bar.setValue(202)
-        self.latency_bar.setTextVisible(False)
-        self.latency_bar.setFixedSize(230, 10)
-        self.latency_bar.setStyleSheet("""
+        self.latency_no_res_bar = QProgressBar(sidebar)
+        self.latency_no_res_bar.setRange(0, 1000)
+        self.latency_no_res_bar.setValue(202)
+        self.latency_no_res_bar.setTextVisible(False)
+        self.latency_no_res_bar.setFixedSize(230, 10)
+        self.latency_no_res_bar.setStyleSheet("""
             QProgressBar {
                 background-color: #2A2E3B;
                 border: none;
@@ -265,11 +267,41 @@ class MainWindow(QMainWindow):
             }
         """)
 
-        self.latency_value = QLabel("202ms")
-        self.latency_value.setFont(QFont("Segoe UI Black", 15, QFont.Weight.Bold))
-        self.latency_value.setStyleSheet("color: white; background: transparent; border: none;")
-        self.latency_value.setParent(sidebar)
-        self.latency_value.adjustSize()
+        self.latency_no_res_value = QLabel("202ms")
+        self.latency_no_res_value.setFont(QFont("Segoe UI Black", 15, QFont.Weight.Bold))
+        self.latency_no_res_value.setStyleSheet("color: white; background: transparent; border: none;")
+        self.latency_no_res_value.setParent(sidebar)
+        self.latency_no_res_value.adjustSize()
+
+        # latency bar - with resilience
+        self.latency_with_res_label = QLabel("Latency (With Resilience)")
+        self.latency_with_res_label.setFont(QFont("HP Simplified Jpan", 14))
+        self.latency_with_res_label.setStyleSheet("color: #9CA3AF; background: transparent; border: none;")
+        self.latency_with_res_label.setParent(sidebar)
+        self.latency_with_res_label.adjustSize()
+
+        self.latency_with_res_bar = QProgressBar(sidebar)
+        self.latency_with_res_bar.setRange(0, 1000)
+        self.latency_with_res_bar.setValue(202)
+        self.latency_with_res_bar.setTextVisible(False)
+        self.latency_with_res_bar.setFixedSize(230, 10)
+        self.latency_with_res_bar.setStyleSheet("""
+            QProgressBar {
+                background-color: #2A2E3B;
+                border: none;
+                border-radius: 5px;
+            }
+            QProgressBar::chunk {
+                background-color: #38BC00;
+                border-radius: 5px;
+            }
+        """)
+
+        self.latency_with_res_value = QLabel("202ms")
+        self.latency_with_res_value.setFont(QFont("Segoe UI Black", 15, QFont.Weight.Bold))
+        self.latency_with_res_value.setStyleSheet("color: white; background: transparent; border: none;")
+        self.latency_with_res_value.setParent(sidebar)
+        self.latency_with_res_value.adjustSize()
 
         # SDC Rate bar
         self.sdc_label = QLabel("SDC Rate %")
@@ -290,7 +322,7 @@ class MainWindow(QMainWindow):
                 border-radius: 5px;
             }
             QProgressBar::chunk {
-                background-color: #E8692A;
+                background-color: #FF56FC;
                 border-radius: 5px;
             }
         """)
@@ -416,6 +448,7 @@ class MainWindow(QMainWindow):
         self.base_pixmap_fault = None
         # ####### on startup, just load the plain image with no boxes - inference only runs when the button is clicked
         self.load_plain_image()
+        self._warm_up_model()
         self._reposition_everything()
 
     ##### LOAD THE CURRENT IMAGE, NO BOXES YET #####
@@ -589,11 +622,16 @@ class MainWindow(QMainWindow):
         bottom_margin = 65
 
         sdc_y = sidebar_height - bottom_margin
-        latency_y = sdc_y - 80
+        latency_with_y = sdc_y - 60
+        latency_no_y = latency_with_y - 60   # was -80, now matches with_res -> sdc spacing
 
-        self.latency_label.move(24, latency_y)
-        self.latency_bar.move(24, latency_y + 25)
-        self.latency_value.move(275, latency_y + 20)
+        self.latency_no_res_label.move(24, latency_no_y)
+        self.latency_no_res_bar.move(24, latency_no_y + 25)
+        self.latency_no_res_value.move(275, latency_no_y + 20)
+
+        self.latency_with_res_label.move(24, latency_with_y)
+        self.latency_with_res_bar.move(24, latency_with_y + 25)
+        self.latency_with_res_value.move(275, latency_with_y + 20)
 
         self.sdc_label.move(24, sdc_y)
         self.sdc_bar.move(24, sdc_y + 25)
@@ -634,6 +672,15 @@ class MainWindow(QMainWindow):
                 Qt.TransformationMode.SmoothTransformation
             )
             self.live_video_fault.setPixmap(scaled_fault)
+        
+    def _warm_up_model(self):
+        """runs one throwaway inference at startup so the first real
+        click of run inference isn't also the gpu's first ever call"""
+        img_tensor = load_image_tensor(self.current_image_path)
+        with torch.no_grad():
+            models[0](img_tensor)
+            models[1](img_tensor)
+            models[2](img_tensor)
         
 ############### DRAW A TRAPEZOID ###############
 
@@ -782,25 +829,35 @@ def get_real_detection(path, model_index=0):
     return detections, img_array
 
 def decode_output_with_boxes(raw_output, model):
-    """Same decoding as decode.decode_output, but keeps box coordinates -
-    needed for drawing, since decode_output only returns (class, confidence)."""
+    """same as decode.decode_output but keeps box coords for drawing.
+    needs the same nms step or counts balloon with duplicate boxes"""
     detect_layer = model.model[-1]
     preds = raw_output[0] if isinstance(raw_output, tuple) else raw_output
     preds = preds.transpose(1, 2)
     out = detect_layer.postprocess(preds)[0]
     mask = out[:, 4] > 0.25
     out = out[mask]
+    if out.shape[0] == 0:
+        return []
+
+    cx, cy, w, h = out[:, 0], out[:, 1], out[:, 2], out[:, 3]
+    x1 = cx - w / 2
+    y1 = cy - h / 2
+    x2 = cx + w / 2
+    y2 = cy + h / 2
+    boxes_xyxy = torch.stack([x1, y1, x2, y2], dim=1)
+    scores = out[:, 4]
+    classes = out[:, 5]
+    keep = batched_nms(boxes_xyxy, scores, classes, iou_threshold=0.45)
+    out = out[keep]
+    boxes_xyxy = boxes_xyxy[keep]
 
     detections = []
-    for row in out:
-        cx, cy, w, h = row[0].item(), row[1].item(), row[2].item(), row[3].item()
+    for row, box in zip(out, boxes_xyxy):
         conf = row[4].item()
         cls = int(row[5].item())
-        x1 = int(cx - w / 2)
-        y1 = int(cy - h / 2)
-        x2 = int(cx + w / 2)
-        y2 = int(cy + h / 2)
-        detections.append(((x1, y1, x2, y2), cls, conf))
+        x1v, y1v, x2v, y2v = int(box[0].item()), int(box[1].item()), int(box[2].item()), int(box[3].item())
+        detections.append(((x1v, y1v, x2v, y2v), cls, conf))
     return detections
 
 # ####### new - loads+letterboxes an image for display only, no model run, so "Choose Image" doesn't trigger inference
@@ -826,4 +883,6 @@ def get_class_color(cls):
 app = QApplication(sys.argv)    # Engine to power GUI
 window = MainWindow()           # Create instance of class window
 window.show()                   # Show da window
+window.resize(window.width() + 1, window.height())
+window.resize(window.width() - 1, window.height())
 app.exec()                      # Start the loop
