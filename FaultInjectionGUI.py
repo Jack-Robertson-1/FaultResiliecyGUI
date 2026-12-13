@@ -30,6 +30,13 @@ import random
 from faults import flip_bits, stuck_bit, flip_bits_count, stuck_bit_count
 from methods.ecc import apply_sec, apply_secded, apply_dec, restore_weight
 
+# For app icon
+import ctypes
+try:
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FaultToleranceDisplay")
+except Exception:
+    pass
+
 IMAGE_PATH = r"C:\Users\218ro\rareplanes\test\PS-RGB_tiled\108_10400100457A8A00_tile_68.png"
 
 # Colors for faulty vs non-faulty boxes (BGR, since cv2 draws in BGR)
@@ -70,9 +77,11 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Fault Tolerance Display")
-        self.resize(1300, 614)
+        self.setWindowTitle("Fault Tolerance Display")
+        self.setWindowIcon(QIcon("app_icon.png"))
+        self.resize(1300, 700)
 
-        # ####### tracks which image is currently loaded/displayed
+        # tracks which image is currently loaded/displayed
         self.current_image_path = IMAGE_PATH
 
         # Main widget to build on top off
@@ -112,7 +121,7 @@ class MainWindow(QMainWindow):
         top_bar_fault_shadow.setColor(QColor(0, 0, 0, 120))   # dark, mostly opaque
         top_bar_fault_shadow.setOffset(0, 6)                   # shifted down - shadow falls below the shape
         top_bar_fault.setGraphicsEffect(top_bar_fault_shadow)
-        
+
         # Object Count text, sitting on top of each trapezoid
         self.gold_count_number = QLabel("-")
         self.gold_count_number.setFont(QFont("HP Simplified Jpan", 29))
@@ -141,13 +150,13 @@ class MainWindow(QMainWindow):
         # Make bottom menu bar
         bottom_menu = BottomMenuBar()
         self.bottom_menu = bottom_menu
-        
+
         bottom_menu_shadow = QGraphicsDropShadowEffect()
         bottom_menu_shadow.setBlurRadius(20)
         bottom_menu_shadow.setColor(QColor(0, 0, 0, 120))   # dark, mostly opaque
         bottom_menu_shadow.setOffset(0, 6)                   # shifted down - shadow falls below the shape
         bottom_menu.setGraphicsEffect(bottom_menu_shadow)
-        
+
         # Choose Image box, sitting in the bottom menu's left side
         self.choose_image_box = QWidget(bottom_menu)
         self.choose_image_box.setStyleSheet("""
@@ -160,7 +169,6 @@ class MainWindow(QMainWindow):
         self.choose_image_label.setFont(QFont("Gadugi", 11))
         self.choose_image_label.setStyleSheet("color: white; background: transparent; border: none;")
         self.choose_image_label.adjustSize()
-        
 
         self.folder_button = QPushButton(self.choose_image_box)
         self.folder_button.setIcon(QIcon("file_icon.png"))
@@ -173,9 +181,9 @@ class MainWindow(QMainWindow):
         """)
         self.folder_button.move(20, 45)
         self.folder_button.setFixedSize(60, 60)
-        # ####### now opens an image file picker, not a folder picker
+        # now opens an image file picker, not a folder picker
         self.folder_button.clicked.connect(self.choose_image_dialog)
-        
+
         # Make sidebar
         sidebar = QLabel("")
         sidebar.setStyleSheet("""
@@ -189,7 +197,7 @@ class MainWindow(QMainWindow):
                 border-left: 3px solid #B5C6FF;
             }
         """)
-        
+
         # Sidebar Title
         sidebar_title = QLabel()
         sidebar_title.setTextFormat(Qt.TextFormat.RichText)
@@ -200,12 +208,12 @@ class MainWindow(QMainWindow):
         )
         sidebar_title.setFont(QFont("Segoe UI Black", 20, QFont.Weight.Bold))
         sidebar_title.setStyleSheet("background: transparent; border: none;")
-        
+
         # Make title bound of sidebar
         sidebar_title.setParent(sidebar)
         sidebar_title.move(20, 15)
         sidebar_title.adjustSize()
-        
+
         # Add sidebar combo boxes
         fault_type_label = QLabel("Fault Injection Type")
         fault_type_label.setFont(QFont("Gadugi", 14))
@@ -236,7 +244,7 @@ class MainWindow(QMainWindow):
         ])
         self.resilience_dropdown.move(24, 195)
         self.resilience_dropdown.setFixedWidth(260)
-        
+
         # Sidebar Border Glow
         glow = QGraphicsDropShadowEffect()
         glow.setBlurRadius(15)
@@ -253,7 +261,7 @@ class MainWindow(QMainWindow):
 
         self.latency_no_res_bar = QProgressBar(sidebar)
         self.latency_no_res_bar.setRange(0, 1000)
-        self.latency_no_res_bar.setValue(202)
+        self.latency_no_res_bar.setValue(0)
         self.latency_no_res_bar.setTextVisible(False)
         self.latency_no_res_bar.setFixedSize(230, 10)
         self.latency_no_res_bar.setStyleSheet("""
@@ -268,11 +276,26 @@ class MainWindow(QMainWindow):
             }
         """)
 
-        self.latency_no_res_value = QLabel("202ms")
+        self.latency_no_res_value = QLabel("")
         self.latency_no_res_value.setFont(QFont("Segoe UI Black", 15, QFont.Weight.Bold))
         self.latency_no_res_value.setStyleSheet("color: white; background: transparent; border: none;")
         self.latency_no_res_value.setParent(sidebar)
         self.latency_no_res_value.adjustSize()
+
+        # sdc rate - no resilience
+        self.sdc_no_res_label = QLabel("SDC Rate % (Faulty Run)")
+        self.sdc_no_res_label.setFont(QFont("HP Simplified Jpan", 14))
+        self.sdc_no_res_label.setStyleSheet("color: #9CA3AF; background: transparent; border: none;")
+        self.sdc_no_res_label.setParent(sidebar)
+        self.sdc_no_res_label.adjustSize()
+
+        self.sdc_no_res_bar = StripedBar("#481C49", "#6D2D70", "#FF56FC", sidebar)
+
+        self.sdc_no_res_value = QLabel("N/A")
+        self.sdc_no_res_value.setFont(QFont("Segoe UI Black", 15, QFont.Weight.Bold))
+        self.sdc_no_res_value.setStyleSheet("color: white; background: transparent; border: none;")
+        self.sdc_no_res_value.setParent(sidebar)
+        self.sdc_no_res_value.adjustSize()
 
         # latency bar - with resilience
         self.latency_with_res_label = QLabel("Latency (With Resilience)")
@@ -283,7 +306,7 @@ class MainWindow(QMainWindow):
 
         self.latency_with_res_bar = QProgressBar(sidebar)
         self.latency_with_res_bar.setRange(0, 1000)
-        self.latency_with_res_bar.setValue(202)
+        self.latency_with_res_bar.setValue(0)
         self.latency_with_res_bar.setTextVisible(False)
         self.latency_with_res_bar.setFixedSize(230, 10)
         self.latency_with_res_bar.setStyleSheet("""
@@ -298,41 +321,26 @@ class MainWindow(QMainWindow):
             }
         """)
 
-        self.latency_with_res_value = QLabel("202ms")
+        self.latency_with_res_value = QLabel("")
         self.latency_with_res_value.setFont(QFont("Segoe UI Black", 15, QFont.Weight.Bold))
         self.latency_with_res_value.setStyleSheet("color: white; background: transparent; border: none;")
         self.latency_with_res_value.setParent(sidebar)
         self.latency_with_res_value.adjustSize()
 
-        # SDC Rate bar
-        self.sdc_label = QLabel("SDC Rate %")
-        self.sdc_label.setFont(QFont("HP Simplified Jpan", 14))
-        self.sdc_label.setStyleSheet("color: #9CA3AF; background: transparent; border: none;")
-        self.sdc_label.setParent(sidebar)
-        self.sdc_label.adjustSize()
+        # sdc rate - with resilience
+        self.sdc_with_res_label = QLabel("SDC Rate % (Resilient Run)")
+        self.sdc_with_res_label.setFont(QFont("HP Simplified Jpan", 14))
+        self.sdc_with_res_label.setStyleSheet("color: #9CA3AF; background: transparent; border: none;")
+        self.sdc_with_res_label.setParent(sidebar)
+        self.sdc_with_res_label.adjustSize()
 
-        self.sdc_bar = QProgressBar(sidebar)
-        self.sdc_bar.setRange(0, 100)
-        self.sdc_bar.setValue(10)
-        self.sdc_bar.setTextVisible(False)
-        self.sdc_bar.setFixedSize(230, 10)
-        self.sdc_bar.setStyleSheet("""
-            QProgressBar {
-                background-color: #2A2E3B;
-                border: none;
-                border-radius: 5px;
-            }
-            QProgressBar::chunk {
-                background-color: #FF56FC;
-                border-radius: 5px;
-            }
-        """)
+        self.sdc_with_res_bar = StripedBar("#193A40", "#285A63", "#20D8D2", sidebar)
 
-        self.sdc_value = QLabel("9.8%")
-        self.sdc_value.setFont(QFont("Segoe UI Black", 15, QFont.Weight.Bold))
-        self.sdc_value.setStyleSheet("color: white; background: transparent; border: none;")
-        self.sdc_value.setParent(sidebar)
-        self.sdc_value.adjustSize()
+        self.sdc_with_res_value = QLabel("N/A")
+        self.sdc_with_res_value.setFont(QFont("Segoe UI Black", 15, QFont.Weight.Bold))
+        self.sdc_with_res_value.setStyleSheet("color: white; background: transparent; border: none;")
+        self.sdc_with_res_value.setParent(sidebar)
+        self.sdc_with_res_value.adjustSize()
 
         self.sidebar = sidebar
 
@@ -350,7 +358,6 @@ class MainWindow(QMainWindow):
 
         # Show Image (FAULT side)
         self.live_video_fault = QLabel()
-        self.live_video_fault.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.live_video_fault.setScaledContents(False)
         self.live_video_fault.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.live_video_fault.setStyleSheet("border: 1px solid white; background: transparent;")
@@ -360,8 +367,8 @@ class MainWindow(QMainWindow):
         glow_fault.setColor(QColor(42, 46, 60, 160))   # white, partially transparent
         glow_fault.setOffset(0, 0)   # centered glow, not a drop shadow to one side
         self.live_video_fault.setGraphicsEffect(glow_fault)
-        
-        # ####### left tag is now "FAULTY RUN" in orange, right tag is now "RESILIENT RUN" in green
+
+        # left tag is "FAULTY RUN" in orange, right tag is "RESILIENT RUN" in green
         self.gold_tag = QLabel("FAULTY RUN")
         self.gold_tag.setFont(QFont("Gadugi", 14, QFont.Weight.Bold))
         self.gold_tag.setStyleSheet("""
@@ -381,7 +388,7 @@ class MainWindow(QMainWindow):
         """)
         self.fault_tag.setParent(central_widget)
         self.fault_tag.adjustSize()
-        
+
         gold_tag_shadow = QGraphicsDropShadowEffect()
         gold_tag_shadow.setBlurRadius(15)
         gold_tag_shadow.setColor(QColor(0, 0, 0, 150))
@@ -415,9 +422,40 @@ class MainWindow(QMainWindow):
         run_button.setParent(sidebar)
         run_button.setFixedWidth(260)
         run_button.move(24, 260)
-        # ####### button now actually triggers inference, instead of it running automatically at startup
+        # button triggers inference, doesn't run automatically at startup
         run_button.clicked.connect(self.run_inference)
-        
+
+        # multi-run button grid, 3 rows x 2 columns
+        multi_run_style = """
+            QPushButton {
+                background-color: #8E3120;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                padding: 4px;
+            }
+            QPushButton:hover {
+                background-color: #7C2B1C;
+            }
+            QPushButton:pressed {
+                background-color: #682418;
+            }
+        """
+
+        self.multi_run_buttons = []
+        run_counts = [10, 50, 100, 250, 500, 1000]
+        for i, n in enumerate(run_counts):
+            btn = QPushButton(f"Run {n} times")
+            btn.setFont(QFont("Gadugi", 11))
+            btn.setStyleSheet(multi_run_style)
+            btn.setParent(sidebar)
+            row = i // 2
+            col = i % 2
+            btn.setFixedSize(125, 30)
+            btn.move(24 + col * 135, 310 + row * 38)
+            btn.clicked.connect(lambda checked, n=n: self.run_multiple(n))
+            self.multi_run_buttons.append(btn)
+
         for label in [top_bar_gold, top_bar_fault, bottom_menu]:
             label.setStyleSheet("background: transparent; border: 1px solid red;") # Make transparent
 
@@ -441,7 +479,7 @@ class MainWindow(QMainWindow):
         main_layout.setRowStretch(2, 40)  # video - gets most vertical space
         main_layout.setRowStretch(3, 6)   # blank gap / boxes
         main_layout.setRowStretch(4, 16)  # bottom menu
-        
+
         # Update styles
         self.fault_type_dropdown.setStyleSheet(dropdown_style)
         self.resilience_dropdown.setStyleSheet(dropdown_style)
@@ -449,11 +487,18 @@ class MainWindow(QMainWindow):
         self.base_pixmap_gold = None
         self.base_pixmap_fault = None
 
-        # ####### set initial cell sizes before anything tries to scale against them
+        # set initial cell sizes before anything tries to scale against them
         self._cell_size_gold = self._grid_cell_size(1)
         self._cell_size_fault = self._grid_cell_size(3)
 
-        # ####### on startup, just load the plain image with no boxes - inference only runs when the button is clicked
+        # start in the empty/na state before any run has happened
+        self._show_single_result(0, 0)
+        self.latency_no_res_bar.setValue(0)
+        self.latency_no_res_value.setText("")
+        self.latency_with_res_bar.setValue(0)
+        self.latency_with_res_value.setText("")
+
+        # on startup, just load the plain image with no boxes - inference only runs when a button is clicked
         self.load_plain_image()
         self._warm_up_model()
         self._reposition_everything()
@@ -465,7 +510,7 @@ class MainWindow(QMainWindow):
         Loads self.current_image_path into both displays with no bounding
         boxes drawn, and resets the object-count text to a placeholder.
         Called on startup and whenever a new image is chosen. Does NOT
-        run the model - that only happens in run_inference().
+        run the model - that only happens in run_inference()/run_multiple().
         """
         plain_pixmap = get_display_image(self.current_image_path)
 
@@ -492,25 +537,12 @@ class MainWindow(QMainWindow):
             self.current_image_path = path
             self.load_plain_image()
 
-    ##### RUN INFERENCE AND CACHE THE RESULT #####
+    ##### ONE TRIAL - REUSED BY SINGLE RUN AND MULTI RUN #####
 
-    def run_inference(self):
-        """
-        Reads the current Fault Injection Type and Choose Resilience Method
-        dropdowns, corrupts a weight on models[0] (same mechanism as ecc.py's
-        inject_weight_fault, just with an exact bit count/stuck from the GUI
-        dropdown), then draws the left (FAULTY RUN) and right (RESILIENT RUN)
-        results accordingly. "None" resilience just mirrors the faulty result
-        on both sides, since nothing is correcting it. also times the no-res
-        and with-res paths separately for the latency bars.
-        """
-        fault_spec = FAULT_TYPE_MAP[self.fault_type_dropdown.currentText()]
-        resilience_choice = self.resilience_dropdown.currentText()
-
-        img_tensor = load_image_tensor(self.current_image_path)
-        img_array = (img_tensor[0].permute(1, 2, 0).cpu().numpy() * 255).astype("uint8")
-        img_array = cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
-
+    def _run_one_trial(self, fault_spec, resilience_choice, img_tensor):
+        """runs one fault+resilience trial, returns the detections and
+        timings - shared by run_inference and run_multiple so the actual
+        fault/resilience logic only lives in one place"""
         param = idx = orig_val = None
 
         if fault_spec is not None:
@@ -587,6 +619,24 @@ class MainWindow(QMainWindow):
         if param is not None:
             restore_weight(param, idx, orig_val)
 
+        return faulty_detections, resilient_detections, no_res_ms, with_res_ms
+
+    ##### SINGLE RUN #####
+
+    def run_inference(self):
+        """single run - shows this run's latency, sdc bars go back to
+        n/a since sdc rate only means something across multiple trials"""
+        fault_spec = FAULT_TYPE_MAP[self.fault_type_dropdown.currentText()]
+        resilience_choice = self.resilience_dropdown.currentText()
+
+        img_tensor = load_image_tensor(self.current_image_path)
+        img_array = (img_tensor[0].permute(1, 2, 0).cpu().numpy() * 255).astype("uint8")
+        img_array = cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
+
+        faulty_detections, resilient_detections, no_res_ms, with_res_ms = self._run_one_trial(
+            fault_spec, resilience_choice, img_tensor
+        )
+
         self.base_pixmap_gold = load_image_with_boxes(img_array, faulty_detections)
         self.base_pixmap_fault = load_image_with_boxes(img_array, resilient_detections)
 
@@ -595,15 +645,80 @@ class MainWindow(QMainWindow):
         self.fault_count_number.setText(str(len(resilient_detections)))
         self.fault_count_number.adjustSize()
 
-        # update latency bars with real timing from this run
-        self.latency_no_res_bar.setValue(int(no_res_ms))
-        self.latency_no_res_value.setText(f"{no_res_ms:.0f}ms")
-        self.latency_no_res_value.adjustSize()
+        self._show_single_result(no_res_ms, with_res_ms)
 
-        self.latency_with_res_bar.setValue(int(with_res_ms))
-        self.latency_with_res_value.setText(f"{with_res_ms:.0f}ms")
-        self.latency_with_res_value.adjustSize()
-        
+        self._rescale_to_label()
+        self._reposition_count_text()
+        self._reposition_sidebar_bars()
+
+    ##### MULTI RUN #####
+
+    def run_multiple(self, n):
+        """runs n trials back to back, tracks average latency for both
+        paths and sdc rate (faulty vs golden, resilient vs golden) across
+        all n trials. golden comes from models[1], which never gets
+        corrupted since inject_weight_fault_bits only ever touches
+        models[0]"""
+        fault_spec = FAULT_TYPE_MAP[self.fault_type_dropdown.currentText()]
+        resilience_choice = self.resilience_dropdown.currentText()
+
+        img_tensor = load_image_tensor(self.current_image_path)
+        img_array = (img_tensor[0].permute(1, 2, 0).cpu().numpy() * 255).astype("uint8")
+        img_array = cv2.cvtColor(img_array, cv2.COLOR_RGB2BGR)
+
+        with torch.no_grad():
+            raw_golden = models[1](img_tensor)
+        golden_detections = decode_output(raw_golden, models[1])
+
+        total_no_res_ms = 0.0
+        total_with_res_ms = 0.0
+        sdc_no_res_count = 0
+        sdc_with_res_count = 0
+
+        faulty_detections = resilient_detections = []
+
+        for _ in range(n):
+            faulty_detections, resilient_detections, no_res_ms, with_res_ms = self._run_one_trial(
+                fault_spec, resilience_choice, img_tensor
+            )
+            total_no_res_ms += no_res_ms
+            total_with_res_ms += with_res_ms
+
+            if not classify_boxed(golden_detections, faulty_detections):
+                sdc_no_res_count += 1
+            if not classify_boxed(golden_detections, resilient_detections):
+                sdc_with_res_count += 1
+
+        avg_no_res_ms = total_no_res_ms / n
+        avg_with_res_ms = total_with_res_ms / n
+        sdc_no_res_pct = sdc_no_res_count / n * 100
+        sdc_with_res_pct = sdc_with_res_count / n * 100
+
+        self.base_pixmap_gold = load_image_with_boxes(img_array, faulty_detections)
+        self.base_pixmap_fault = load_image_with_boxes(img_array, resilient_detections)
+
+        self.gold_count_number.setText(str(len(faulty_detections)))
+        self.gold_count_number.adjustSize()
+        self.fault_count_number.setText(str(len(resilient_detections)))
+        self.fault_count_number.adjustSize()
+
+        self._show_multi_result(avg_no_res_ms, avg_with_res_ms, sdc_no_res_pct, sdc_with_res_pct)
+
+        self._rescale_to_label()
+        self._reposition_count_text()
+        self._reposition_sidebar_bars()
+
+    ##### DISPLAY HELPERS FOR SINGLE VS MULTI RUN STATE #####
+
+    def _show_single_result(self, no_res_ms, with_res_ms):
+        """plain labels, this run's ms, sdc bars back to n/a"""
+        self.latency_no_res_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.latency_no_res_label.setText("Latency (No Resilience)")
+        self.latency_no_res_label.adjustSize()
+        self.latency_with_res_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.latency_with_res_label.setText("Latency (With Resilience)")
+        self.latency_with_res_label.adjustSize()
+
         self.latency_no_res_bar.setValue(min(int(round(no_res_ms)), 1000))
         self.latency_no_res_value.setText(f"{no_res_ms:.0f}ms")
         self.latency_no_res_value.adjustSize()
@@ -612,17 +727,49 @@ class MainWindow(QMainWindow):
         self.latency_with_res_value.setText(f"{with_res_ms:.0f}ms")
         self.latency_with_res_value.adjustSize()
 
-        self._rescale_to_label()
-        self._reposition_count_text()
-        self._reposition_sidebar_bars()
+        self.sdc_no_res_bar.set_na()
+        self.sdc_no_res_value.setText("N/A")
+        self.sdc_no_res_value.adjustSize()
+
+        self.sdc_with_res_bar.set_na()
+        self.sdc_with_res_value.setText("N/A")
+        self.sdc_with_res_value.adjustSize()
+
+    def _show_multi_result(self, avg_no_res_ms, avg_with_res_ms, sdc_no_res_pct, sdc_with_res_pct):
+        """bold AVG prefix on latency labels, sdc bars filled with
+        the real rate from the multi-run"""
+        self.latency_no_res_label.setTextFormat(Qt.TextFormat.RichText)
+        self.latency_no_res_label.setText("<b>AVG</b> Latency (No Resilience)")
+        self.latency_no_res_label.adjustSize()
+        self.latency_with_res_label.setTextFormat(Qt.TextFormat.RichText)
+        self.latency_with_res_label.setText("<b>AVG</b> Latency (With Resilience)")
+        self.latency_with_res_label.adjustSize()
+
+        self.latency_no_res_bar.setValue(min(int(round(avg_no_res_ms)), 1000))
+        self.latency_no_res_value.setText(f"{avg_no_res_ms:.0f}ms")
+        self.latency_no_res_value.adjustSize()
+
+        self.latency_with_res_bar.setValue(min(int(round(avg_with_res_ms)), 1000))
+        self.latency_with_res_value.setText(f"{avg_with_res_ms:.0f}ms")
+        self.latency_with_res_value.adjustSize()
+
+        self.sdc_no_res_bar.set_value(sdc_no_res_pct)
+        self.sdc_no_res_value.setText(f"{sdc_no_res_pct:.1f}%")
+        self.sdc_no_res_value.adjustSize()
+
+        self.sdc_with_res_bar.set_value(sdc_with_res_pct)
+        self.sdc_with_res_value.setText(f"{sdc_with_res_pct:.1f}%")
+        self.sdc_with_res_value.adjustSize()
+
+    ##### FOR WHEN WINDOW IS RESIZED #####
 
     def resizeEvent(self, event):
         # capture the available cell size before the labels shrink to image size
-        self._cell_size_gold = self.live_video_gold.parentWidget().layout().cellRect(2, 1).size() if False else self._grid_cell_size(1)
+        self._cell_size_gold = self._grid_cell_size(1)
         self._cell_size_fault = self._grid_cell_size(3)
         self._reposition_everything()
         super().resizeEvent(event)
-        
+
     def _grid_cell_size(self, column):
         # approximate available cell size from the grid's current column/row stretch
         total_w = self.centralWidget().width()
@@ -635,7 +782,7 @@ class MainWindow(QMainWindow):
         h = int(total_h * row_stretches[2] / row_total)
         return QSize(w, h)
 
-    # ####### bundles every reposition call in one place - used on resize AND once at startup
+    # bundles every reposition call in one place - used on resize AND once at startup
     def _reposition_everything(self):
         self._rescale_to_label()
         self._reposition_sidebar_bars()
@@ -663,7 +810,7 @@ class MainWindow(QMainWindow):
             left_margin + self.fault_count_number.width() + 5,
             fault_number_y + (self.fault_count_number.height() - self.fault_count_label.height()) // 2 + 5
         )
-    
+
     def _reposition_tags(self):
         gold_geo = self.live_video_gold.geometry()
         fault_geo = self.live_video_fault.geometry()
@@ -682,27 +829,32 @@ class MainWindow(QMainWindow):
 
         fault_x = fault_geo.x() + (fault_geo.width() - self.fault_tag.width()) // 2
         self.fault_tag.move(fault_x, tag_y)
-        
+
     def _reposition_sidebar_bars(self):
         sidebar_height = self.sidebar.height()
         bottom_margin = 65
 
-        sdc_y = sidebar_height - bottom_margin
-        latency_with_y = sdc_y - 60
-        latency_no_y = latency_with_y - 60   # was -80, now matches with_res -> sdc spacing
+        sdc_with_y = sidebar_height - bottom_margin
+        latency_with_y = sdc_with_y - 60
+        sdc_no_y = latency_with_y - 60
+        latency_no_y = sdc_no_y - 60
 
         self.latency_no_res_label.move(24, latency_no_y)
         self.latency_no_res_bar.move(24, latency_no_y + 25)
         self.latency_no_res_value.move(275, latency_no_y + 20)
 
+        self.sdc_no_res_label.move(24, sdc_no_y)
+        self.sdc_no_res_bar.move(24, sdc_no_y + 25)
+        self.sdc_no_res_value.move(275, sdc_no_y + 20)
+
         self.latency_with_res_label.move(24, latency_with_y)
         self.latency_with_res_bar.move(24, latency_with_y + 25)
         self.latency_with_res_value.move(275, latency_with_y + 20)
 
-        self.sdc_label.move(24, sdc_y)
-        self.sdc_bar.move(24, sdc_y + 25)
-        self.sdc_value.move(275, sdc_y + 20)
-        
+        self.sdc_with_res_label.move(24, sdc_with_y)
+        self.sdc_with_res_bar.move(24, sdc_with_y + 25)
+        self.sdc_with_res_value.move(275, sdc_with_y + 20)
+
     def _reposition_choose_image_box(self):
         self.choose_image_box.move(30, 15)
         self.choose_image_box.setFixedSize(150, 100)   # taller than before
@@ -719,7 +871,6 @@ class MainWindow(QMainWindow):
 
     def _rescale_to_label(self):
         if self.base_pixmap_gold is not None:
-            target_size = self.live_video_gold.parentWidget().size() if False else self._cell_size_gold
             # scale against the cell size we stored, not the label's own size,
             # since the label now shrinks to match the image
             scaled_gold = self.base_pixmap_gold.scaled(
@@ -740,16 +891,24 @@ class MainWindow(QMainWindow):
             )
             self.live_video_fault.setFixedSize(scaled_fault.size())
             self.live_video_fault.setPixmap(scaled_fault)
-        
+
     def _warm_up_model(self):
         """runs one throwaway inference at startup so the first real
-        click of run inference isn't also the gpu's first ever call"""
+        click of run inference isn't also the gpu's first ever call.
+        also runs one with a fault injected, since the corrupted weight
+        can trigger a different (not-yet-jit-compiled) kernel path"""
         img_tensor = load_image_tensor(self.current_image_path)
         with torch.no_grad():
             models[0](img_tensor)
             models[1](img_tensor)
             models[2](img_tensor)
-        
+
+        param, idx, orig_val, corrupted_val, diff = inject_weight_fault_bits(models[0], 1)
+        param.data.view(-1)[idx] = corrupted_val
+        with torch.no_grad():
+            models[0](img_tensor)
+        restore_weight(param, idx, orig_val)
+
 ############### DRAW A TRAPEZOID ###############
 
 class TrapezoidBar(QWidget):
@@ -773,7 +932,7 @@ class TrapezoidBar(QWidget):
         path.closeSubpath()
 
         painter.fillPath(path, QBrush(QColor("#494E6B")))
-        
+
 ############### DRAW BOTTOM MENU SHAPE ###############
 
 class BottomMenuBar(QWidget):
@@ -800,6 +959,59 @@ class BottomMenuBar(QWidget):
 
         painter.fillPath(path, QBrush(QColor("#30365D")))
 
+############### STRIPED/FILLED BAR FOR SDC RATE ###############
+
+class StripedBar(QWidget):
+    """shows diagonal two-color stripes when no sdc data exists yet (na mode),
+    or a normal filled bar once a real percentage is known (value mode)"""
+    def __init__(self, stripe_color1, stripe_color2, fill_color, parent=None):
+        super().__init__(parent)
+        self.stripe_color1 = QColor(stripe_color1)
+        self.stripe_color2 = QColor(stripe_color2)
+        self.fill_color = QColor(fill_color)
+        self.mode = "na"
+        self.value = 0
+        self.setFixedSize(230, 10)
+
+    def set_na(self):
+        self.mode = "na"
+        self.update()
+
+    def set_value(self, pct):
+        self.mode = "value"
+        self.value = max(0, min(100, pct))
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect()
+
+        path = QPainterPath()
+        path.addRoundedRect(float(rect.x()), float(rect.y()), float(rect.width()), float(rect.height()), 5, 5)
+        painter.setClipPath(path)
+
+        if self.mode == "na":
+            painter.fillRect(rect, QColor("#2A2E3B"))
+            stripe_width = 10
+            step = stripe_width * 2
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#3E4456"))
+            x = -rect.height()
+            while x < rect.width() + rect.height():
+                poly_points = [
+                    QPointF(x, rect.height()),
+                    QPointF(x + rect.height(), 0),
+                    QPointF(x + rect.height() + stripe_width, 0),
+                    QPointF(x + stripe_width, rect.height()),
+                ]
+                painter.drawPolygon(poly_points)
+                x += step
+        else:
+            painter.fillRect(rect, QColor("#2A2E3B"))
+            filled_w = int(rect.width() * self.value / 100)
+            painter.fillRect(0, 0, filled_w, rect.height(), self.fill_color)
+            
 ############### LOAD IMAGE WITH BOXES (faulty + non-faulty) ###############
 
 def load_image_with_boxes(img_array, nonfaulty_detections, faulty_detections=None):
@@ -898,7 +1110,9 @@ def get_real_detection(path, model_index=0):
 
 def decode_output_with_boxes(raw_output, model):
     """same as decode.decode_output but keeps box coords for drawing.
-    needs the same nms step or counts balloon with duplicate boxes"""
+    needs the same nms step or counts balloon with duplicate boxes.
+    also drops any detection with nan/inf coords, since a severe bit
+    flip can corrupt a weight badly enough to produce them"""
     detect_layer = model.model[-1]
     preds = raw_output[0] if isinstance(raw_output, tuple) else raw_output
     preds = preds.transpose(1, 2)
@@ -914,6 +1128,13 @@ def decode_output_with_boxes(raw_output, model):
     x2 = cx + w / 2
     y2 = cy + h / 2
     boxes_xyxy = torch.stack([x1, y1, x2, y2], dim=1)
+
+    finite_mask = torch.isfinite(boxes_xyxy).all(dim=1) & torch.isfinite(out[:, 4])
+    out = out[finite_mask]
+    boxes_xyxy = boxes_xyxy[finite_mask]
+    if out.shape[0] == 0:
+        return []
+
     scores = out[:, 4]
     classes = out[:, 5]
     keep = batched_nms(boxes_xyxy, scores, classes, iou_threshold=0.45)
@@ -928,7 +1149,15 @@ def decode_output_with_boxes(raw_output, model):
         detections.append(((x1v, y1v, x2v, y2v), cls, conf))
     return detections
 
-# ####### new - loads+letterboxes an image for display only, no model run, so "Choose Image" doesn't trigger inference
+def classify_boxed(golden_detections, detections):
+    """same comparison idea as methods.common.classify, adapted for our
+    (box, cls, conf) tuples instead of (cls, conf). true = masked/correct,
+    false = sdc"""
+    golden_classes = sorted([g[0] for g in golden_detections])
+    result_classes = sorted([d[1] for d in detections])
+    return golden_classes == result_classes
+
+# loads+letterboxes an image for display only, no model run, so "Choose Image" doesn't trigger inference
 def get_display_image(path):
     img_tensor = load_image_tensor(path)
     img_array = (img_tensor[0].permute(1, 2, 0).cpu().numpy() * 255).astype("uint8")
