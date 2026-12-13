@@ -28,7 +28,7 @@ import time
 
 import random
 from faults import flip_bits, stuck_bit, flip_bits_count, stuck_bit_count
-from methods.ecc import apply_secded, restore_weight
+from methods.ecc import apply_sec, apply_secded, apply_dec, restore_weight
 
 IMAGE_PATH = r"C:\Users\218ro\rareplanes\test\PS-RGB_tiled\108_10400100457A8A00_tile_68.png"
 
@@ -231,7 +231,8 @@ class MainWindow(QMainWindow):
 
         self.resilience_dropdown = QComboBox(sidebar)
         self.resilience_dropdown.addItems([
-            "None", "TMR", "DWC w/ Retry + Vote", "Weight ECC"
+            "None", "TMR", "DWC w/ Retry + Vote",
+            "Weight ECC (SEC)", "Weight ECC (SECDED)", "Weight ECC (DEC)"
         ])
         self.resilience_dropdown.move(24, 195)
         self.resilience_dropdown.setFixedWidth(260)
@@ -337,7 +338,6 @@ class MainWindow(QMainWindow):
 
         # Show Image (GOLD side)
         self.live_video_gold = QLabel()
-        self.live_video_gold.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.live_video_gold.setScaledContents(False)
         self.live_video_gold.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.live_video_gold.setStyleSheet("border: 1px solid white; background: transparent;")
@@ -425,6 +425,8 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(top_bar_fault, 0, 3)
         main_layout.addWidget(self.live_video_gold, 2, 1)
         main_layout.addWidget(self.live_video_fault, 2, 3)
+        main_layout.setAlignment(self.live_video_gold, Qt.AlignmentFlag.AlignCenter)
+        main_layout.setAlignment(self.live_video_fault, Qt.AlignmentFlag.AlignCenter)
         main_layout.addWidget(bottom_menu, 4, 1, 1, 3)   # spans 1 row, 3 columns
         main_layout.addWidget(sidebar, 0, 5, 5, 1)  # spans all 5 rows, now column 5
 
@@ -446,6 +448,11 @@ class MainWindow(QMainWindow):
 
         self.base_pixmap_gold = None
         self.base_pixmap_fault = None
+
+        # ####### set initial cell sizes before anything tries to scale against them
+        self._cell_size_gold = self._grid_cell_size(1)
+        self._cell_size_fault = self._grid_cell_size(3)
+
         # ####### on startup, just load the plain image with no boxes - inference only runs when the button is clicked
         self.load_plain_image()
         self._warm_up_model()
@@ -494,7 +501,8 @@ class MainWindow(QMainWindow):
         inject_weight_fault, just with an exact bit count/stuck from the GUI
         dropdown), then draws the left (FAULTY RUN) and right (RESILIENT RUN)
         results accordingly. "None" resilience just mirrors the faulty result
-        on both sides, since nothing is correcting it.
+        on both sides, since nothing is correcting it. also times the no-res
+        and with-res paths separately for the latency bars.
         """
         fault_spec = FAULT_TYPE_MAP[self.fault_type_dropdown.currentText()]
         resilience_choice = self.resilience_dropdown.currentText()
@@ -509,12 +517,33 @@ class MainWindow(QMainWindow):
             param, idx, orig_val, corrupted_val, diff = inject_weight_fault_bits(models[0], fault_spec)
             param.data.view(-1)[idx] = corrupted_val
 
+        # time the baseline (no resilience) single-model pass
+        t0 = time.time()
         with torch.no_grad():
             raw0 = models[0](img_tensor)
         faulty_detections = decode_output_with_boxes(raw0, models[0])
+        torch.cuda.synchronize()
+        no_res_ms = (time.time() - t0) * 1000
 
-        if resilience_choice == "Weight ECC" and fault_spec is not None:
+        # time only the EXTRA work the resilience method adds on top of baseline
+        t0 = time.time()
+
+        if resilience_choice == "Weight ECC (SEC)" and fault_spec is not None:
+            corrected_val, status = apply_sec(orig_val, corrupted_val, diff)
+            param.data.view(-1)[idx] = corrected_val
+            with torch.no_grad():
+                raw_resilient = models[0](img_tensor)
+            resilient_detections = decode_output_with_boxes(raw_resilient, models[0])
+
+        elif resilience_choice == "Weight ECC (SECDED)" and fault_spec is not None:
             corrected_val, status = apply_secded(orig_val, corrupted_val, diff)
+            param.data.view(-1)[idx] = corrected_val
+            with torch.no_grad():
+                raw_resilient = models[0](img_tensor)
+            resilient_detections = decode_output_with_boxes(raw_resilient, models[0])
+
+        elif resilience_choice == "Weight ECC (DEC)" and fault_spec is not None:
+            corrected_val, status = apply_dec(orig_val, corrupted_val, diff)
             param.data.view(-1)[idx] = corrected_val
             with torch.no_grad():
                 raw_resilient = models[0](img_tensor)
@@ -548,8 +577,12 @@ class MainWindow(QMainWindow):
                 voted_count = max(set(counts), key=counts.count)
                 resilient_detections = next(r for r in boxed_results if len(r) == voted_count)
 
-        else:  # "None", or Weight ECC with no fault selected
+        else:  # "None", or Weight ECC variant with no fault selected
             resilient_detections = faulty_detections
+
+        torch.cuda.synchronize()
+        extra_ms = (time.time() - t0) * 1000
+        with_res_ms = no_res_ms + extra_ms
 
         if param is not None:
             restore_weight(param, idx, orig_val)
@@ -562,12 +595,45 @@ class MainWindow(QMainWindow):
         self.fault_count_number.setText(str(len(resilient_detections)))
         self.fault_count_number.adjustSize()
 
+        # update latency bars with real timing from this run
+        self.latency_no_res_bar.setValue(int(no_res_ms))
+        self.latency_no_res_value.setText(f"{no_res_ms:.0f}ms")
+        self.latency_no_res_value.adjustSize()
+
+        self.latency_with_res_bar.setValue(int(with_res_ms))
+        self.latency_with_res_value.setText(f"{with_res_ms:.0f}ms")
+        self.latency_with_res_value.adjustSize()
+        
+        self.latency_no_res_bar.setValue(min(int(round(no_res_ms)), 1000))
+        self.latency_no_res_value.setText(f"{no_res_ms:.0f}ms")
+        self.latency_no_res_value.adjustSize()
+
+        self.latency_with_res_bar.setValue(min(int(round(with_res_ms)), 1000))
+        self.latency_with_res_value.setText(f"{with_res_ms:.0f}ms")
+        self.latency_with_res_value.adjustSize()
+
         self._rescale_to_label()
         self._reposition_count_text()
+        self._reposition_sidebar_bars()
 
     def resizeEvent(self, event):
+        # capture the available cell size before the labels shrink to image size
+        self._cell_size_gold = self.live_video_gold.parentWidget().layout().cellRect(2, 1).size() if False else self._grid_cell_size(1)
+        self._cell_size_fault = self._grid_cell_size(3)
         self._reposition_everything()
         super().resizeEvent(event)
+        
+    def _grid_cell_size(self, column):
+        # approximate available cell size from the grid's current column/row stretch
+        total_w = self.centralWidget().width()
+        total_h = self.centralWidget().height()
+        col_stretches = {0: 1, 1: 18, 2: 1, 3: 18, 4: 2, 5: 16}
+        row_stretches = {0: 8, 1: 1, 2: 40, 3: 6, 4: 16}
+        col_total = sum(col_stretches.values())
+        row_total = sum(row_stretches.values())
+        w = int(total_w * col_stretches[column] / col_total)
+        h = int(total_h * row_stretches[2] / row_total)
+        return QSize(w, h)
 
     # ####### bundles every reposition call in one place - used on resize AND once at startup
     def _reposition_everything(self):
@@ -652,25 +718,27 @@ class MainWindow(QMainWindow):
         self.folder_button.move((box_width - icon_size) // 2, 30)
 
     def _rescale_to_label(self):
-
         if self.base_pixmap_gold is not None:
-            target_size = self.live_video_gold.size()
+            target_size = self.live_video_gold.parentWidget().size() if False else self._cell_size_gold
+            # scale against the cell size we stored, not the label's own size,
+            # since the label now shrinks to match the image
             scaled_gold = self.base_pixmap_gold.scaled(
-                target_size.width(),
-                target_size.height(),
+                self._cell_size_gold.width(),
+                self._cell_size_gold.height(),
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation
             )
+            self.live_video_gold.setFixedSize(scaled_gold.size())
             self.live_video_gold.setPixmap(scaled_gold)
 
         if self.base_pixmap_fault is not None:
-            target_size = self.live_video_fault.size()
             scaled_fault = self.base_pixmap_fault.scaled(
-                target_size.width(),
-                target_size.height(),
+                self._cell_size_fault.width(),
+                self._cell_size_fault.height(),
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation
             )
+            self.live_video_fault.setFixedSize(scaled_fault.size())
             self.live_video_fault.setPixmap(scaled_fault)
         
     def _warm_up_model(self):
